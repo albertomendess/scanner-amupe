@@ -55,7 +55,6 @@
       max-width: 420px;
       font-size: 1.05rem;
       font-weight: 600;
-      transition: background 0.2s, color 0.2s;
     }
 
     .aguardando { background: var(--info-bg); color: var(--info); }
@@ -119,7 +118,8 @@
     }
 
     .btn {
-      display: inline-block;
+      display: block;
+      width: 100%;
       margin-top: 12px;
       padding: 14px 22px;
       font-size: 1rem;
@@ -127,8 +127,6 @@
       border: none;
       border-radius: 10px;
       cursor: pointer;
-      transition: transform 0.1s, opacity 0.15s;
-      width: 100%;
     }
 
     .btn:active { transform: scale(0.98); }
@@ -142,7 +140,16 @@
     .btn-secondary {
       background: #e5e7eb;
       color: var(--text);
+    }
+
+    /* Nova leitura começa escondido e aparece abaixo do Confirmar */
+    #novo {
+      display: none;
       margin-top: 10px;
+    }
+
+    #novo.visible {
+      display: block;
     }
 
     #resultado {
@@ -164,15 +171,11 @@
       margin: 0 0 12px;
       font-size: 1.15rem;
       text-align: center;
-      overflow-wrap: anywhere;
-      word-break: break-word;
     }
 
     #resultado .linha {
       margin: 8px 0;
       font-size: 0.95rem;
-      overflow-wrap: anywhere;
-      word-break: break-word;
     }
 
     #resultado .linha b {
@@ -188,14 +191,6 @@
       display: block;
       margin-top: 2px;
       line-height: 1.35;
-    }
-
-    #novo {
-      display: none;
-    }
-
-    #novo.visible {
-      display: block;
     }
 
     .footer {
@@ -216,7 +211,8 @@
 
   <div class="card">
     <h3>Não possui o QR Code?</h3>
-    <p>Digite apenas os <b>números finais</b> da inscrição<br>
+    <p>
+      Digite apenas os <b>números finais</b> da inscrição<br>
       <small>Exemplo: para <b>AMUPE-2026-0004</b> digite <b>4</b> ou <b>0004</b></small>
     </p>
 
@@ -231,11 +227,12 @@
       onkeydown="if(event.key==='Enter')confirmarManual()"
     />
 
+    <!-- 1º botão -->
     <button class="btn btn-primary" id="btnManual" onclick="confirmarManual()">
       Confirmar Presença
     </button>
 
-    <!-- Botão Nova leitura logo abaixo do Confirmar Presença -->
+    <!-- 2º botão (logo abaixo do Confirmar Presença) -->
     <button id="novo" class="btn btn-secondary" onclick="novaLeitura()">
       🔄 Nova leitura
     </button>
@@ -393,9 +390,8 @@
 
         const config = {
           fps: 12,
-          qrbox: function(viewfinderWidth, viewfinderHeight) {
-            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-            const size = Math.floor(minEdge * 0.65);
+          qrbox: function(w, h) {
+            const size = Math.floor(Math.min(w, h) * 0.65);
             return { width: size, height: size };
           },
           aspectRatio: 1.0,
@@ -406,20 +402,16 @@
         const cameraConfig = { facingMode: "environment" };
 
         html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
-          .then(() => {
-            iniciandoScanner = false;
-          })
+          .then(() => { iniciandoScanner = false; })
           .catch(() => {
             Html5Qrcode.getCameras()
               .then(cameras => {
                 if (cameras && cameras.length) {
-                  return html5QrCode.start(cameras[0].id, config, onScanSuccess, () => {});
+                  return html5Qrcode.start(cameras[0].id, config, onScanSuccess, () => {});
                 }
                 throw new Error("Nenhuma câmera");
               })
-              .then(() => {
-                iniciandoScanner = false;
-              })
+              .then(() => { iniciandoScanner = false; })
               .catch(() => {
                 alterarStatus("🔴 Não foi possível acessar a câmera", "erro");
                 html5QrCode = null;
@@ -433,7 +425,6 @@
       if (processando) return;
 
       let valor = document.getElementById("codigoManual").value.trim();
-
       if (!valor) {
         alert("Informe o número da inscrição.");
         return;
@@ -450,7 +441,6 @@
       registrarCodigo(valor);
     }
 
-    // Inicia o scanner
     iniciarScanner();
   </script>
 </body>
