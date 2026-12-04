@@ -70,6 +70,7 @@
       border-radius: var(--radius);
       overflow: hidden;
       background: #000;
+      min-height: 280px;
     }
 
     #reader video {
@@ -204,7 +205,7 @@
   <div class="card">
     <h3>Não possui o QR Code?</h3>
     <p>Digite apenas os <b>números finais</b> da inscrição<br>
-      <small>Exemplo: para <b>AMUPE-JSS-0004</b> digite <b>4</b> ou <b>0004</b></small>
+      <small>Exemplo: para <b>AMUPE-2026-0004</b> digite <b>4</b> ou <b>0004</b></small>
     </p>
     <input
       id="codigoManual"
@@ -230,14 +231,11 @@
   <p class="footer">AMUPE · Sistema de Credenciamento</p>
 
   <script>
-    // ============================================================
-    // CONFIGURAÇÃO
-    // ============================================================
     const API = "https://script.google.com/macros/s/AKfycbxzGUPFkLz104PNI7nKDMn5iINkEYeh4c2ZsXqPka2ewK-EbZDiQ4-I6dovUQH1YhEl/exec";
 
     let processando = false;
     let html5QrCode = null;
-    let scannerAtivo = false;
+    let iniciandoScanner = false;
 
     function alterarStatus(texto, classe) {
       const el = document.getElementById("status");
@@ -262,21 +260,20 @@
       processando = true;
 
       alterarStatus("🟡 Consultando participante...", "processando");
-      pararScanner();
+      pararScanner().then(() => {
+        let id = decodedText;
 
-      let id = decodedText;
-
-      // Extrai ?id= se for uma URL
-      if (decodedText.includes("?id=")) {
-        try {
-          const url = new URL(decodedText);
-          id = url.searchParams.get("id") || decodedText.split("?id=")[1].split("&")[0];
-        } catch (e) {
-          id = decodedText.split("?id=")[1].split("&")[0];
+        if (decodedText.includes("?id=")) {
+          try {
+            const url = new URL(decodedText);
+            id = url.searchParams.get("id") || decodedText.split("?id=")[1].split("&")[0];
+          } catch (e) {
+            id = decodedText.split("?id=")[1].split("&")[0];
+          }
         }
-      }
 
-      registrarCodigo(decodeURIComponent(id));
+        registrarCodigo(decodeURIComponent(id));
+      });
     }
 
     function registrarCodigo(id) {
@@ -316,15 +313,23 @@
     }
 
     function pararScanner() {
-      scannerAtivo = false;
-      if (html5QrCode) {
-        html5QrCode.stop().then(() => {
-          html5QrCode.clear();
-          html5QrCode = null;
-        }).catch(() => {
-          html5QrCode = null;
-        });
-      }
+      return new Promise((resolve) => {
+        if (!html5QrCode) {
+          resolve();
+          return;
+        }
+
+        html5QrCode.stop()
+          .then(() => {
+            try { html5QrCode.clear(); } catch (e) {}
+            html5QrCode = null;
+            resolve();
+          })
+          .catch(() => {
+            html5QrCode = null;
+            resolve();
+          });
+      });
     }
 
     function novaLeitura() {
@@ -346,65 +351,65 @@
     }
 
     function iniciarScanner() {
-      if (html5QrCode || scannerAtivo) return;
+      if (iniciandoScanner || processando) return;
+      iniciandoScanner = true;
 
-      const readerEl = document.getElementById("reader");
-      readerEl.innerHTML = "";
+      // Garante que a instância anterior foi encerrada
+      pararScanner().then(() => {
+        const readerEl = document.getElementById("reader");
+        readerEl.innerHTML = "";
 
-      html5QrCode = new Html5Qrcode("reader", {
-        verbose: false,
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true
-        }
-      });
-
-      // Configuração otimizada de performance
-      const config = {
-        fps: 12,                          // 12 FPS = bom equilíbrio entre velocidade e consumo
-        qrbox: function(viewfinderWidth, viewfinderHeight) {
-          // Área de leitura um pouco menor → processa menos pixels
-          const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-          const size = Math.floor(minEdge * 0.65);
-          return { width: size, height: size };
-        },
-        aspectRatio: 1.0,
-        disableFlip: false,
-        // Só procura QR Code (não tenta outros formatos)
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE]
-      };
-
-      // Preferência: câmera traseira + resolução moderada (melhor desempenho)
-      const cameraConfig = {
-        facingMode: "environment",
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      };
-
-      html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
-        .then(() => {
-          scannerAtivo = true;
-        })
-        .catch(err => {
-          // Fallback: tenta qualquer câmera disponível
-          Html5Qrcode.getCameras().then(cameras => {
-            if (cameras && cameras.length) {
-              html5QrCode.start(
-                cameras[0].id,
-                config,
-                onScanSuccess,
-                () => {}
-              ).then(() => {
-                scannerAtivo = true;
-              }).catch(() => {
-                alterarStatus("🔴 Não foi possível acessar a câmera", "erro");
-              });
-            } else {
-              alterarStatus("🔴 Nenhuma câmera encontrada", "erro");
+        try {
+          html5QrCode = new Html5Qrcode("reader", {
+            verbose: false,
+            experimentalFeatures: {
+              useBarCodeDetectorIfSupported: true
             }
-          }).catch(() => {
-            alterarStatus("🔴 Erro ao iniciar a câmera", "erro");
           });
-        });
+        } catch (e) {
+          alterarStatus("🔴 Erro ao iniciar o leitor", "erro");
+          iniciandoScanner = false;
+          return;
+        }
+
+        const config = {
+          fps: 12,
+          qrbox: function(viewfinderWidth, viewfinderHeight) {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            const size = Math.floor(minEdge * 0.65);
+            return { width: size, height: size };
+          },
+          aspectRatio: 1.0,
+          disableFlip: false,
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE]
+        };
+
+        // Constraints mais permissivas (evita falha em alguns celulares)
+        const cameraConfig = { facingMode: "environment" };
+
+        html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
+          .then(() => {
+            iniciandoScanner = false;
+          })
+          .catch(() => {
+            // Fallback: qualquer câmera disponível
+            Html5Qrcode.getCameras()
+              .then(cameras => {
+                if (cameras && cameras.length) {
+                  return html5QrCode.start(cameras[0].id, config, onScanSuccess, () => {});
+                }
+                throw new Error("Nenhuma câmera");
+              })
+              .then(() => {
+                iniciandoScanner = false;
+              })
+              .catch(() => {
+                alterarStatus("🔴 Não foi possível acessar a câmera", "erro");
+                html5QrCode = null;
+                iniciandoScanner = false;
+              });
+          });
+      });
     }
 
     function confirmarManual() {
@@ -417,7 +422,6 @@
         return;
       }
 
-      // Aceita só dígitos: 4 → 0004 | 7 → 0007 | 0007 → 0007
       if (/^\d+$/.test(valor)) {
         const numero = valor.replace(/^0+/, "") || "0";
         const padded = numero.padStart(4, "0");
@@ -425,27 +429,11 @@
         return;
       }
 
-      // Código completo colado
       valor = valor.toUpperCase().replace(/\s+/g, "");
       registrarCodigo(valor);
     }
 
-    // ============================================================
-    // Otimização: pausa o scanner quando a aba não está visível
-    // ============================================================
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        if (scannerAtivo && html5QrCode) {
-          html5QrCode.pause(true); // true = para o vídeo também
-        }
-      } else {
-        if (scannerAtivo && html5QrCode && !processando) {
-          html5QrCode.resume();
-        }
-      }
-    });
-
-    // Inicia o scanner
+    // Inicia o scanner ao carregar
     iniciarScanner();
   </script>
 </body>
