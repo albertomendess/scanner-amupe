@@ -231,12 +231,13 @@
 
   <script>
     // ============================================================
-    // CONFIGURAÇÃO – esta URL será injetada pela Streamlit (Sessão 3)
+    // CONFIGURAÇÃO
     // ============================================================
     const API = "https://script.google.com/macros/s/AKfycbxzGUPFkLz104PNI7nKDMn5iINkEYeh4c2ZsXqPka2ewK-EbZDiQ4-I6dovUQH1YhEl/exec";
 
     let processando = false;
     let html5QrCode = null;
+    let scannerAtivo = false;
 
     function alterarStatus(texto, classe) {
       const el = document.getElementById("status");
@@ -286,12 +287,10 @@
         .then(r => r.json())
         .then(data => {
           if (data.status) {
-            // Sucesso
             somSucesso();
             alterarStatus("🟢 Presença confirmada", "sucesso");
             document.getElementById("novo").classList.add("visible");
           } else {
-            // Participante não encontrado → permite tentar de novo imediatamente
             alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
             processando = false;
             document.getElementById("btnManual").disabled = false;
@@ -317,6 +316,7 @@
     }
 
     function pararScanner() {
+      scannerAtivo = false;
       if (html5QrCode) {
         html5QrCode.stop().then(() => {
           html5QrCode.clear();
@@ -346,38 +346,58 @@
     }
 
     function iniciarScanner() {
-      if (html5QrCode) return;
+      if (html5QrCode || scannerAtivo) return;
 
       const readerEl = document.getElementById("reader");
       readerEl.innerHTML = "";
 
-      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode = new Html5Qrcode("reader", {
+        verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true
+        }
+      });
 
+      // Configuração otimizada de performance
       const config = {
-        fps: 20,
-        qrbox: function(w, h) {
-          const size = Math.floor(Math.min(w, h) * 0.75);
+        fps: 12,                          // 12 FPS = bom equilíbrio entre velocidade e consumo
+        qrbox: function(viewfinderWidth, viewfinderHeight) {
+          // Área de leitura um pouco menor → processa menos pixels
+          const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+          const size = Math.floor(minEdge * 0.65);
           return { width: size, height: size };
         },
         aspectRatio: 1.0,
         disableFlip: false,
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true
-        }
+        // Só procura QR Code (não tenta outros formatos)
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE]
       };
 
+      // Preferência: câmera traseira + resolução moderada (melhor desempenho)
       const cameraConfig = {
-        facingMode: "environment"
+        facingMode: "environment",
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
       };
 
       html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
+        .then(() => {
+          scannerAtivo = true;
+        })
         .catch(err => {
+          // Fallback: tenta qualquer câmera disponível
           Html5Qrcode.getCameras().then(cameras => {
             if (cameras && cameras.length) {
-              html5QrCode.start(cameras[0].id, config, onScanSuccess, () => {})
-                .catch(() => {
-                  alterarStatus("🔴 Não foi possível acessar a câmera", "erro");
-                });
+              html5QrCode.start(
+                cameras[0].id,
+                config,
+                onScanSuccess,
+                () => {}
+              ).then(() => {
+                scannerAtivo = true;
+              }).catch(() => {
+                alterarStatus("🔴 Não foi possível acessar a câmera", "erro");
+              });
             } else {
               alterarStatus("🔴 Nenhuma câmera encontrada", "erro");
             }
@@ -388,7 +408,7 @@
     }
 
     function confirmarManual() {
-      if (processando) return; // evita clique duplo
+      if (processando) return;
 
       let valor = document.getElementById("codigoManual").value.trim();
 
@@ -397,18 +417,33 @@
         return;
       }
 
-      // Aceita só dígitos: 4 → 0004 | 12 → 0012 | 0007 → 0007 | 7 → 0007
+      // Aceita só dígitos: 4 → 0004 | 7 → 0007 | 0007 → 0007
       if (/^\d+$/.test(valor)) {
-        const numero = valor.replace(/^0+/, "") || "0"; // remove zeros à esquerda
-        const padded = numero.padStart(4, "0");         // completa com zeros à esquerda
+        const numero = valor.replace(/^0+/, "") || "0";
+        const padded = numero.padStart(4, "0");
         registrarCodigo("num:" + padded);
         return;
       }
 
-      // Se colou o código completo (ex: AMUPE-JSS-0004)
+      // Código completo colado
       valor = valor.toUpperCase().replace(/\s+/g, "");
       registrarCodigo(valor);
     }
+
+    // ============================================================
+    // Otimização: pausa o scanner quando a aba não está visível
+    // ============================================================
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (scannerAtivo && html5QrCode) {
+          html5QrCode.pause(true); // true = para o vídeo também
+        }
+      } else {
+        if (scannerAtivo && html5QrCode && !processando) {
+          html5QrCode.resume();
+        }
+      }
+    });
 
     // Inicia o scanner
     iniciarScanner();
