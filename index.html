@@ -279,16 +279,22 @@
     }
 
     function registrarCodigo(id) {
+      processando = true;
       document.getElementById("btnManual").disabled = true;
 
       fetch(API + "?id=" + encodeURIComponent(id))
         .then(r => r.json())
         .then(data => {
           if (data.status) {
+            // Sucesso
             somSucesso();
             alterarStatus("🟢 Presença confirmada", "sucesso");
+            document.getElementById("novo").classList.add("visible");
           } else {
+            // Participante não encontrado → permite tentar de novo imediatamente
             alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
+            processando = false;
+            document.getElementById("btnManual").disabled = false;
           }
 
           const grupoHtml = data.grupo
@@ -302,8 +308,6 @@
             <div class="linha"><b>Horário</b>${data.horario || "—"}</div>
             ${grupoHtml}
           `);
-
-          document.getElementById("novo").classList.add("visible");
         })
         .catch(() => {
           alterarStatus("🔴 Erro de comunicação com o servidor", "erro");
@@ -350,7 +354,7 @@
       html5QrCode = new Html5Qrcode("reader");
 
       const config = {
-        fps: 20,                    // mais frames = detecção mais rápida
+        fps: 20,
         qrbox: function(w, h) {
           const size = Math.floor(Math.min(w, h) * 0.75);
           return { width: size, height: size };
@@ -358,18 +362,16 @@
         aspectRatio: 1.0,
         disableFlip: false,
         experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true  // usa API nativa quando disponível (bem mais rápida)
+          useBarCodeDetectorIfSupported: true
         }
       };
 
-      // Preferência: câmera traseira, resolução moderada (melhor desempenho)
       const cameraConfig = {
         facingMode: "environment"
       };
 
       html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
         .catch(err => {
-          // Fallback: tenta qualquer câmera
           Html5Qrcode.getCameras().then(cameras => {
             if (cameras && cameras.length) {
               html5QrCode.start(cameras[0].id, config, onScanSuccess, () => {})
@@ -386,6 +388,8 @@
     }
 
     function confirmarManual() {
+      if (processando) return; // evita clique duplo
+
       let valor = document.getElementById("codigoManual").value.trim();
 
       if (!valor) {
@@ -393,16 +397,15 @@
         return;
       }
 
-      // Aceita só dígitos: 4 → 0004 | 12 → 0012 | 0004 → 0004
+      // Aceita só dígitos: 4 → 0004 | 12 → 0012 | 0007 → 0007 | 7 → 0007
       if (/^\d+$/.test(valor)) {
-        const numero = valor.replace(/^0+/, "") || "0";  // remove zeros à esquerda, mantém "0"
-        // Envia como "num:0004" para o backend reconhecer busca por sufixo
-        const padded = numero.padStart(4, "0");
+        const numero = valor.replace(/^0+/, "") || "0"; // remove zeros à esquerda
+        const padded = numero.padStart(4, "0");         // completa com zeros à esquerda
         registrarCodigo("num:" + padded);
         return;
       }
 
-      // Se colou o código completo
+      // Se colou o código completo (ex: AMUPE-JSS-0004)
       valor = valor.toUpperCase().replace(/\s+/g, "");
       registrarCodigo(valor);
     }
