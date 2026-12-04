@@ -154,6 +154,8 @@
       box-shadow: 0 2px 8px rgba(0,0,0,0.06);
       text-align: left;
       display: none;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     #resultado.visible { display: block; }
@@ -162,11 +164,15 @@
       margin: 0 0 12px;
       font-size: 1.15rem;
       text-align: center;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     #resultado .linha {
       margin: 8px 0;
       font-size: 0.95rem;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     #resultado .linha b {
@@ -176,6 +182,12 @@
       font-size: 0.8rem;
       text-transform: uppercase;
       letter-spacing: 0.3px;
+    }
+
+    #resultado .valor {
+      display: block;
+      margin-top: 2px;
+      line-height: 1.35;
     }
 
     #novo {
@@ -255,11 +267,18 @@
       el.classList.remove("visible");
     }
 
+    function liberarInterface() {
+      processando = false;
+      document.getElementById("btnManual").disabled = false;
+      document.getElementById("novo").classList.add("visible");
+    }
+
     function onScanSuccess(decodedText) {
       if (processando) return;
       processando = true;
 
       alterarStatus("🟡 Consultando participante...", "processando");
+
       pararScanner().then(() => {
         let id = decodedText;
 
@@ -277,42 +296,39 @@
     }
 
     function registrarCodigo(id) {
-  processando = true;
-  document.getElementById("btnManual").disabled = true;
+      processando = true;
+      document.getElementById("btnManual").disabled = true;
 
-  fetch(API + "?id=" + encodeURIComponent(id))
-    .then(r => r.json())
-    .then(data => {
-      if (data.status) {
-        somSucesso();
-        alterarStatus("🟢 Presença confirmada", "sucesso");
-      } else {
-        alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
-      }
+      fetch(API + "?id=" + encodeURIComponent(id))
+        .then(r => r.json())
+        .then(data => {
+          if (data.status) {
+            somSucesso();
+            alterarStatus("🟢 Presença confirmada", "sucesso");
+          } else {
+            alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
+          }
 
-      const grupoHtml = data.grupo
-        ? `<div class="linha"><b>Grupo</b>${data.grupo}</div>`
-        : "";
+          const grupoHtml = data.grupo
+            ? `<div class="linha"><b>Grupo</b><span class="valor">${data.grupo}</span></div>`
+            : "";
 
-      mostrarResultado(`
-        <h2>${data.titulo || ""}</h2>
-        <div class="linha"><b>Nome</b>${data.nome || "—"}</div>
-        <div class="linha"><b>Município</b>${data.municipio || "—"}</div>
-        <div class="linha"><b>Horário</b>${data.horario || "—"}</div>
-        ${grupoHtml}
-      `);
+          mostrarResultado(`
+            <h2>${data.titulo || ""}</h2>
+            <div class="linha"><b>Nome</b><span class="valor">${data.nome || "—"}</span></div>
+            <div class="linha"><b>Município</b><span class="valor">${data.municipio || "—"}</span></div>
+            <div class="linha"><b>Horário</b><span class="valor">${data.horario || "—"}</span></div>
+            ${grupoHtml}
+          `);
 
-      // SEMPRE mostra o botão Nova leitura após uma tentativa
-      document.getElementById("novo").classList.add("visible");
-      document.getElementById("btnManual").disabled = false;
-    })
-    .catch(() => {
-      alterarStatus("🔴 Erro de comunicação com o servidor", "erro");
-      processando = false;
-      document.getElementById("btnManual").disabled = false;
-      document.getElementById("novo").classList.add("visible");
-    });
-}
+          // SEMPRE libera a interface (sucesso, já registrado, inválido, etc.)
+          liberarInterface();
+        })
+        .catch(() => {
+          alterarStatus("🔴 Erro de comunicação com o servidor", "erro");
+          liberarInterface();
+        });
+    }
 
     function pararScanner() {
       return new Promise((resolve) => {
@@ -356,7 +372,6 @@
       if (iniciandoScanner || processando) return;
       iniciandoScanner = true;
 
-      // Garante que a instância anterior foi encerrada
       pararScanner().then(() => {
         const readerEl = document.getElementById("reader");
         readerEl.innerHTML = "";
@@ -386,7 +401,6 @@
           formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE]
         };
 
-        // Constraints mais permissivas (evita falha em alguns celulares)
         const cameraConfig = { facingMode: "environment" };
 
         html5QrCode.start(cameraConfig, config, onScanSuccess, () => {})
@@ -394,7 +408,6 @@
             iniciandoScanner = false;
           })
           .catch(() => {
-            // Fallback: qualquer câmera disponível
             Html5Qrcode.getCameras()
               .then(cameras => {
                 if (cameras && cameras.length) {
@@ -435,7 +448,7 @@
       registrarCodigo(valor);
     }
 
-    // Inicia o scanner ao carregar
+    // Inicia o scanner
     iniciarScanner();
   </script>
 </body>
