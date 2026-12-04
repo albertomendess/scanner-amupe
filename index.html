@@ -277,40 +277,42 @@
     }
 
     function registrarCodigo(id) {
-      processando = true;
-      document.getElementById("btnManual").disabled = true;
+  processando = true;
+  document.getElementById("btnManual").disabled = true;
 
-      fetch(API + "?id=" + encodeURIComponent(id))
-        .then(r => r.json())
-        .then(data => {
-          if (data.status) {
-            somSucesso();
-            alterarStatus("🟢 Presença confirmada", "sucesso");
-            document.getElementById("novo").classList.add("visible");
-          } else {
-            alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
-            processando = false;
-            document.getElementById("btnManual").disabled = false;
-          }
+  fetch(API + "?id=" + encodeURIComponent(id))
+    .then(r => r.json())
+    .then(data => {
+      if (data.status) {
+        somSucesso();
+        alterarStatus("🟢 Presença confirmada", "sucesso");
+      } else {
+        alterarStatus("🔴 " + (data.titulo || "Não foi possível confirmar"), "erro");
+      }
 
-          const grupoHtml = data.grupo
-            ? `<div class="linha"><b>Grupo</b>${data.grupo}</div>`
-            : "";
+      const grupoHtml = data.grupo
+        ? `<div class="linha"><b>Grupo</b>${data.grupo}</div>`
+        : "";
 
-          mostrarResultado(`
-            <h2>${data.titulo || ""}</h2>
-            <div class="linha"><b>Nome</b>${data.nome || "—"}</div>
-            <div class="linha"><b>Município</b>${data.municipio || "—"}</div>
-            <div class="linha"><b>Horário</b>${data.horario || "—"}</div>
-            ${grupoHtml}
-          `);
-        })
-        .catch(() => {
-          alterarStatus("🔴 Erro de comunicação com o servidor", "erro");
-          processando = false;
-          document.getElementById("btnManual").disabled = false;
-        });
-    }
+      mostrarResultado(`
+        <h2>${data.titulo || ""}</h2>
+        <div class="linha"><b>Nome</b>${data.nome || "—"}</div>
+        <div class="linha"><b>Município</b>${data.municipio || "—"}</div>
+        <div class="linha"><b>Horário</b>${data.horario || "—"}</div>
+        ${grupoHtml}
+      `);
+
+      // SEMPRE mostra o botão Nova leitura após uma tentativa
+      document.getElementById("novo").classList.add("visible");
+      document.getElementById("btnManual").disabled = false;
+    })
+    .catch(() => {
+      alterarStatus("🔴 Erro de comunicação com o servidor", "erro");
+      processando = false;
+      document.getElementById("btnManual").disabled = false;
+      document.getElementById("novo").classList.add("visible");
+    });
+}
 
     function pararScanner() {
       return new Promise((resolve) => {
