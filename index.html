@@ -192,11 +192,11 @@
 
     #novo {
       display: none;
-      max-width: 420px;
-      margin: 12px auto 0;
     }
 
-    #novo.visible { display: block; }
+    #novo.visible {
+      display: block;
+    }
 
     .footer {
       margin-top: 28px;
@@ -219,6 +219,7 @@
     <p>Digite apenas os <b>números finais</b> da inscrição<br>
       <small>Exemplo: para <b>AMUPE-2026-0004</b> digite <b>4</b> ou <b>0004</b></small>
     </p>
+
     <input
       id="codigoManual"
       type="text"
@@ -229,16 +230,18 @@
       placeholder="4"
       onkeydown="if(event.key==='Enter')confirmarManual()"
     />
+
     <button class="btn btn-primary" id="btnManual" onclick="confirmarManual()">
       Confirmar Presença
+    </button>
+
+    <!-- Botão Nova leitura logo abaixo do Confirmar Presença -->
+    <button id="novo" class="btn btn-secondary" onclick="novaLeitura()">
+      🔄 Nova leitura
     </button>
   </div>
 
   <div id="resultado"></div>
-
-  <button id="novo" class="btn btn-secondary" onclick="novaLeitura()">
-    🔄 Nova leitura
-  </button>
 
   <p class="footer">AMUPE · Sistema de Credenciamento</p>
 
@@ -321,7 +324,6 @@
             ${grupoHtml}
           `);
 
-          // SEMPRE libera a interface (sucesso, já registrado, inválido, etc.)
           liberarInterface();
         })
         .catch(() => {
